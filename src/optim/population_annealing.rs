@@ -48,6 +48,9 @@ impl PopulationAnnealingOptimizer {
     /// - `cooling_rate` : cooling rate
     /// - `update_frequency` : non-zero number of steps to run each simulated annealing before updating the population
     /// - `population_size` : number of simulated annealing processes to run in parallel
+    ///
+    /// # Panics
+    /// Panics if `population_size` is zero.
     pub const fn new(
         patience: usize,
         n_trials: usize,
@@ -57,6 +60,7 @@ impl PopulationAnnealingOptimizer {
         update_frequency: NonZero<usize>,
         population_size: usize,
     ) -> Self {
+        assert!(population_size > 0, "population_size must be >= 1");
         Self {
             patience,
             n_trials,
@@ -218,7 +222,10 @@ impl<M: OptModel<ScoreType = NotNan<f64>>> LocalSearchOptimizer<M>
             iter = iter.saturating_add(update_freq);
 
             // 2. Update best solution and score
-            let best_step_result = step_results.iter().min_by_key(|r| r.0.best_score).unwrap();
+            let best_step_result = step_results
+                .iter()
+                .min_by_key(|r| r.0.best_score)
+                .expect("population_size >= 1 guarantees non-empty step_results");
             if best_step_result.0.best_score < best_score {
                 best_score = best_step_result.0.best_score;
                 best_solution.replace(best_step_result.0.best_solution.clone());
@@ -260,22 +267,10 @@ impl<M: OptModel<ScoreType = NotNan<f64>>> LocalSearchOptimizer<M>
                 .collect();
 
             // Population update: resample based on Boltzmann distribution weights
-            // Calculate weights for each solution based on the current temperature
-            let mut weights = Vec::new();
-            for &(_, score) in &new_population {
-                // Boltzmann factor: exp(-beta * score)
-                let boltzmann_factor = (-current_beta * score.into_inner()).exp().max(1e-8);
-                weights.push(boltzmann_factor);
-            }
-
-            // normalize weights
-            let weight_sum: f64 = weights.iter().sum();
-            for w in &mut weights {
-                *w /= weight_sum;
-            }
-
-            // Use stochastic universal sampling or roulette wheel sampling
-            let slice_sampler = WeightedIndex::new(&weights).unwrap();
+            let scores: Vec<_> = new_population.iter().map(|(_, score)| *score).collect();
+            let weights = compute_boltzmann_weights(&scores, current_beta);
+            let slice_sampler = WeightedIndex::new(&weights)
+                .expect("Boltzmann weights are non-empty, finite, and positive");
             (0..self.population_size).for_each(|i| {
                 let idx = slice_sampler.sample(&mut rng);
                 population[i] = new_population[idx].clone();
@@ -289,5 +284,88 @@ impl<M: OptModel<ScoreType = NotNan<f64>>> LocalSearchOptimizer<M>
 
         let final_best_solution = (*best_solution.borrow()).clone();
         (final_best_solution, best_score)
+    }
+}
+
+fn compute_boltzmann_weights(scores: &[NotNan<f64>], beta: f64) -> Vec<f64> {
+    const WEIGHT_FLOOR: f64 = 1e-12;
+    if beta.is_nan() || beta == 0.0 {
+        return vec![1.0 / scores.len() as f64; scores.len()];
+    }
+    let reference = if beta > 0.0 {
+        scores.iter().min()
+    } else {
+        scores.iter().max()
+    }
+    .expect("population_size >= 1 guarantees non-empty scores");
+    let mut weights: Vec<_> = scores
+        .iter()
+        .map(|score| {
+            if score == reference {
+                1.0
+            } else {
+                (-beta * (score.into_inner() - reference.into_inner()))
+                    .exp()
+                    .max(WEIGHT_FLOOR)
+            }
+        })
+        .collect();
+    let sum: f64 = weights.iter().sum();
+    for weight in &mut weights {
+        *weight /= sum;
+    }
+    weights
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn weights(values: [f64; 3], beta: f64) -> Vec<f64> {
+        let scores = values.map(|x| NotNan::new(x).expect("test scores exclude NaN"));
+        let w = compute_boltzmann_weights(&scores, beta);
+        assert!(w.iter().all(|x| x.is_finite() && *x > 0.0));
+        assert!((w.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+        assert!(WeightedIndex::new(&w).is_ok());
+        w
+    }
+
+    #[test]
+    fn boltzmann_weights_large_negative_scores_do_not_overflow() {
+        let w = weights([-1e4, -1e4, -9999.0], 100.0);
+        assert_eq!(w[0], w[1]);
+        assert!(w[1] > w[2]);
+    }
+
+    #[test]
+    fn boltzmann_weights_extreme_beta_and_infinite_scores() {
+        let extremes = [f64::NEG_INFINITY, 0.0, f64::INFINITY];
+        for beta in [0.0, f64::NAN] {
+            assert_eq!(weights(extremes, beta), [1.0 / 3.0; 3]);
+        }
+        for beta in [1e305, f64::INFINITY] {
+            for scores in [extremes, [-1e4, -9999.0, -9998.0]] {
+                let w = weights(scores, beta);
+                assert!(w[0] > w[1]);
+            }
+        }
+        let w = weights(extremes, -1.0);
+        assert!(w[2] > w[1]);
+    }
+
+    #[test]
+    fn boltzmann_weights_large_positive_scores_preserve_ordering() {
+        let w = weights([1e4, 10001.0, 10002.0], 1.0);
+        assert!(w[0] > w[1] && w[1] > w[2]);
+    }
+
+    #[test]
+    fn boltzmann_weights_normal_scores_match_exact_boltzmann() {
+        let scores = [-1.0, 0.5, 2.0];
+        let w = weights(scores, 0.5);
+        let exact = scores.map(|s| (-0.5 * s).exp());
+        for (actual, raw) in w.iter().zip(exact) {
+            assert!((actual - raw / exact.iter().sum::<f64>()).abs() < 1e-12);
+        }
     }
 }
