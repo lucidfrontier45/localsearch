@@ -61,7 +61,12 @@ where
     /// - `n_trials` : number of trial solutions to generate and evaluate at each iteration
     /// - `return_iter` : returns to the current best solution if there is no improvement after this number of iterations
     /// - `handler` : the [`TransitionHandler`] used to evaluate trial solutions
+    ///
+    /// # Panics
+    ///
+    /// Panics if `n_trials` is zero.
     pub fn new(patience: usize, n_trials: usize, return_iter: usize, handler: H) -> Self {
+        assert!(n_trials > 0, "n_trials must be at least 1");
         Self {
             patience,
             n_trials,
