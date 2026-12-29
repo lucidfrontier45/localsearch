@@ -635,3 +635,9 @@ fn local_search_loop_rejects_zero_trials() {
     // Fail fast at construction instead of on the first iteration.
     let _: LocalSearchLoop = LocalSearchLoop::new(10, 0, usize::MAX);
 }
+
+#[test]
+#[should_panic(expected = "n_trials must be at least 1")]
+fn generic_optimizer_rejects_zero_trials() {
+    let _ = GenericLocalSearchOptimizer::<i32, _>::new(10, 0, usize::MAX, EpsilonGreedy::new(0.1));
+}

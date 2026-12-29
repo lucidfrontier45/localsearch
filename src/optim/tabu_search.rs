@@ -68,12 +68,17 @@ impl<T: TabuList> TabuSearchOptimizer<T> {
     /// - `n_trials` : number of trial solutions to generate and evaluate at each iteration
     /// - `return_iter` : returns to the current best solution if there is no improvement after this number of iterations.
     /// - `default_tabu_size` : default size of the tabu list
+    ///
+    /// # Panics
+    ///
+    /// Panics if `n_trials` is zero.
     pub fn new(
         patience: usize,
         n_trials: usize,
         return_iter: usize,
         default_tabu_size: usize,
     ) -> Self {
+        assert!(n_trials > 0, "n_trials must be at least 1");
         Self {
             patience,
             n_trials,

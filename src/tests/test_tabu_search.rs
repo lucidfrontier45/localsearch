@@ -56,3 +56,9 @@ fn test() {
     assert_abs_diff_eq!(-3.5, final_solution[2], epsilon = 0.1);
     assert_abs_diff_eq!(0.0, final_score.into_inner(), epsilon = 0.05);
 }
+
+#[test]
+#[should_panic(expected = "n_trials must be at least 1")]
+fn tabu_search_rejects_zero_trials() {
+    let _ = TabuSearchOptimizer::<MyTabuList>::new(10, 0, usize::MAX, 5);
+}
