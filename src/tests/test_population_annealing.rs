@@ -18,7 +18,7 @@ fn test() {
         32,
     )
     .tune_initial_temperature(&model, None, 1000, 0.8)
-    .tune_cooling_rate(5000);
+    .tune_cooling_rate(5000, 1e2);
     let (final_solution, final_score) = opt
         .run(&model, None, 5000, Duration::from_secs(10))
         .unwrap();

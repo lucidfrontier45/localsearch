@@ -55,13 +55,10 @@ impl SimulatedAnnealing {
         }
     }
 
-    /// Tune the cooling rate so that `beta` is cooled to `1e2` after `n_iter` iterations.
-    ///
-    /// - `n_iter` : total number of iterations planned for the optimization
-    /// - `returns` : handler with `cooling_rate` computed from the current `beta`
-    pub fn tune_cooling_rate(self, n_iter: usize) -> Self {
+    /// Tune the cooling rate to reach the target inverse temperature `final_beta` after `n_iter` iterations.
+    pub fn tune_cooling_rate(self, n_iter: usize, final_beta: f64) -> Self {
         Self {
-            cooling_rate: tune_cooling_rate(self.beta, 1e2, n_iter / self.update_frequency.get()),
+            cooling_rate: tune_cooling_rate(self.beta, final_beta, n_iter / self.update_frequency),
             ..self
         }
     }
@@ -87,5 +84,17 @@ impl TransitionHandler<NotNan<f64>> for SimulatedAnnealing {
 
     fn evaluate(&self, current: NotNan<f64>, trial: NotNan<f64>) -> f64 {
         metropolis_probability(self.beta, current, trial)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tunes_rate_for_four_temperature_updates() {
+        let frequency = NonZero::new(3).expect("three is nonzero");
+        let tuned = SimulatedAnnealing::new(2.0, 1.0, frequency).tune_cooling_rate(13, 32.0);
+        approx::assert_abs_diff_eq!(tuned.cooling_rate, 2.0, epsilon = 1e-12);
     }
 }

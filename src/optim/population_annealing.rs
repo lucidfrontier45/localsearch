@@ -103,10 +103,13 @@ impl PopulationAnnealingOptimizer {
         }
     }
 
-    /// Tune cooling rate to reach high inverse temperature (beta ~ 1e2) at the end of optimization
-    pub fn tune_cooling_rate(self, n_iter: usize) -> Self {
-        let cooling_rate =
-            tune_cooling_rate(self.initial_beta, 1e2, n_iter / self.update_frequency.get());
+    /// Tune the cooling rate to reach the target inverse temperature `final_beta` after `n_iter` iterations.
+    pub fn tune_cooling_rate(self, n_iter: usize, final_beta: f64) -> Self {
+        let cooling_rate = tune_cooling_rate(
+            self.initial_beta,
+            final_beta,
+            n_iter / self.update_frequency,
+        );
         Self {
             cooling_rate,
             ..self
@@ -289,5 +292,18 @@ impl<M: OptModel<ScoreType = NotNan<f64>>> LocalSearchOptimizer<M>
 
         let final_best_solution = (*best_solution.borrow()).clone();
         (final_best_solution, best_score)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tunes_rate_for_four_temperature_updates() {
+        let frequency = NonZero::new(3).expect("three is nonzero");
+        let tuned = PopulationAnnealingOptimizer::new(100, 1, 100, 2.0, 1.0, frequency, 2)
+            .tune_cooling_rate(13, 32.0);
+        approx::assert_abs_diff_eq!(tuned.cooling_rate, 2.0, epsilon = 1e-12);
     }
 }
