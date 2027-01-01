@@ -360,7 +360,7 @@ fn run_optimizer_by_name(
                 NonZero::new(100).expect("update_frequency must be >= 1"),
             )
             .tune_initial_temperature(tsp_model, None, 200, 0.5)
-            .tune_cooling_rate(n_iter);
+            .tune_cooling_rate(n_iter, 1e2);
             run_one_optimizer(
                 "SimulatedAnnealingOptimizer",
                 opt,
@@ -404,7 +404,7 @@ fn run_optimizer_by_name(
                 16,
             )
             .tune_initial_temperature(tsp_model, None, 200, 0.5)
-            .tune_cooling_rate(n_iter);
+            .tune_cooling_rate(n_iter, 1e2);
             run_one_optimizer(
                 "PopulationAnnealingOptimizer",
                 opt,

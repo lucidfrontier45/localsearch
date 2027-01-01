@@ -76,10 +76,10 @@ impl SimulatedAnnealingOptimizer {
         }
     }
 
-    /// Tune cooling rate based on the handler's current initial beta, final beta of 1e2
-    pub fn tune_cooling_rate(self, n_iter: usize) -> Self {
+    /// Tune the cooling rate to reach the target inverse temperature `final_beta` after `n_iter` iterations.
+    pub fn tune_cooling_rate(self, n_iter: usize, final_beta: f64) -> Self {
         Self {
-            handler: self.handler.tune_cooling_rate(n_iter),
+            handler: self.handler.tune_cooling_rate(n_iter, final_beta),
             ..self
         }
     }
